@@ -19,7 +19,48 @@ static void fill(char *out, size_t size, const char *stem, int i) {
     out[size - 1] = 0;
 }
 
+// Song "extended": one arrangement of an RS Extended Range chart with Tone_E and Tone_F played (the made-up chart of
+// run_extended_range_test.sh): Tone_G not named, Tone_H named without a definition and an id past Z change nothing.
+// Song "wide": the huge song's parts, its first naming all 27 tones (Base, A..Z), each as long as the reader allows,
+// so its tones and the parts can't all fit in the song event.
+static song *make(const char *which);
+static song *make_extended(const char *which) {
+    int wide = !strcmp(which, "wide");
+    song *s = wide ? make("huge") : calloc(1, sizeof *s);
+    if (!wide) s->narr = 1;
+    snprintf(s->key, sizeof s->key, "%s", which);
+    arrangement *a = &s->arr[0];
+    memset(a, 0, sizeof *a);
+    snprintf(a->song, sizeof a->song, "Extended Song");
+    snprintf(a->artist, sizeof a->artist, "Band");
+    snprintf(a->archive, sizeof a->archive, "/dlc/%s_rsxr_m.psarc", which);
+    if (wide) {
+        snprintf(a->name, sizeof a->name, "wide_lead");
+        a->ntones = NSLOTS;
+        for (int k = 0; k < NSLOTS; k++) {
+            fill(a->slots[k], sizeof a->slots[k], "Tone", k);
+            rs_tone_def *t = &a->tones[k];
+            snprintf(t->key, sizeof t->key, "%s", a->slots[k]);
+            t->ndesc = RS_MAX_DESC;
+            for (int d = 0; d < RS_MAX_DESC; d++) fill(t->desc[d], sizeof t->desc[d], "TAG", d);
+            fill(t->amp, sizeof t->amp, "Amp_", k);
+            t->gain = 55;
+        }
+        a->ch[a->nch++] = (rs_tone_change){1.0f, 0};
+        return s;
+    }
+    snprintf(a->name, sizeof a->name, "extended_lead");
+    const char *slots[] = {"clean", "dist", "", "", "", "lead", "solo", "", "ghost"};
+    for (int k = 0; k < 9; k++) snprintf(a->slots[k], sizeof a->slots[k], "%s", slots[k]);
+    const char *tones[] = {"clean", "dist", "LEAD", "solo"};
+    for (int k = 0; k < 4; k++) snprintf(a->tones[a->ntones++].key, sizeof a->tones[0].key, "%s", tones[k]);
+    const rs_tone_change ch[] = {{1, 0}, {2, 4}, {3, 6}, {4, 5}, {5, 7}, {6, 30}, {7, 0}};
+    for (int k = 0; k < 7; k++) a->ch[a->nch++] = ch[k];
+    return s;
+}
+
 static song *make(const char *which) {
+    if (!strcmp(which, "extended") || !strcmp(which, "wide")) return make_extended(which);
     song *s = calloc(1, sizeof *s);
     int huge = !strcmp(which, "huge");
     s->narr = huge ? MAX_ARRS : 3;
@@ -69,7 +110,12 @@ int main(int argc, char **argv) {
         song *s = make(argv[i]);
         build_parts(s, parts, sizeof parts);
         emit_song(&s->arr[0], parts);
-        emit_tone(&s->arr[0], 1, "timer", 1.0);
+        if (!strcmp(argv[i], "extended")) {  // a tone event at each time, for the slot slot_at() finds
+            const double times[] = {0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5};
+            for (int k = 0; k < 8; k++) emit_tone(&s->arr[0], slot_at(&s->arr[0], times[k]), "timer", times[k]);
+        } else {
+            emit_tone(&s->arr[0], 1, "timer", 1.0);
+        }
         emit_state(&s->arr[0], parts, 1, 2.5);
         free(s);
     }

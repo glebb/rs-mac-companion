@@ -31,7 +31,7 @@ from presets import Presets
 
 HERE = paths.ROOT
 SOCK = "/tmp/rsprobe.sock"
-SLOTS = ["Base", "A", "B", "C", "D"]
+SLOTS = rig.SLOTS  # Base, A..Z
 
 # Values tied to this Rocksmith build (unslid addresses in its x86_64 image): game_profile.json.
 PROFILE = paths.game_profile()
@@ -204,13 +204,14 @@ def load_index():
 
 
 def slot_at(arr, t):
-    """Tone slot index (0 = Base, 1..4 = A..D) at song time t."""
+    """Tone slot index (0 = Base, 1..4 = A..D, 5..26 = an RS Extended Range chart's E..Z) at song time t."""
     slot = 0
     for ct, tone_id in arr["changes"]:
         if ct > t:
             break
-        if 0 <= int(tone_id) < 4:  # ids beyond D (a few songs have 5) change nothing
-            slot = int(tone_id) + 1
+        picked = rig.change_slot(arr, tone_id)  # None: an id past D the arrangement doesn't name changes nothing
+        if picked is not None:
+            slot = picked
     return slot
 
 
@@ -236,7 +237,7 @@ def banner_matches(text, key, descriptors):
 
 def banner_slot(arr, text):
     """Slot whose tone the banner text names (by descriptor, else by tone key)."""
-    for slot in range(5):
+    for slot in range(len(arr["slots"])):
         key, desc = tone_info(arr, slot)
         if arr["slots"][slot] and banner_matches(text, key, desc):
             return slot

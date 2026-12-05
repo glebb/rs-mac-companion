@@ -172,6 +172,26 @@ def low_string(a):
 
 GUITAR_PATHS = ("Lead", "Rhythm", "Combo")
 
+# Tone slots, as an index line's "slots" lists their keys: Base, then A..Z. The game's own are Base and A-D (tone
+# change ids 0-3); an RS Extended Range chart may name Tone_E..Tone_Z too (ids 4-25), which rearmed-mods plays.
+SLOTS = ["Base"] + [chr(c) for c in range(ord("A"), ord("Z") + 1)]
+STOCK_SLOTS = 5
+
+
+def change_slot(arrangement, tone_id):
+    """The slot (index into SLOTS) a tone change's id selects: 1-4 for ids 0-3 (A-D); 5-26 for ids 4-25 (E-Z) when
+    the arrangement names that tone and has its definition, as rearmed-mods plays them; else None, a change that
+    changes nothing (an id past D the arrangement doesn't name, as in the stock game). As slot_of_change in
+    native/rscore.c."""
+    i = int(tone_id)
+    if 0 <= i < STOCK_SLOTS - 1:
+        return i + 1
+    slots = arrangement["slots"]
+    if not STOCK_SLOTS - 1 <= i < len(SLOTS) - 1 or i + 1 >= len(slots) or not slots[i + 1]:
+        return None
+    key = slots[i + 1].lower()
+    return i + 1 if any(t["key"].lower() == key for t in arrangement["tones"]) else None
+
 
 def tone_def(arrangement, key):
     """The arrangement's tone for a slot's tone key, or None. Some custom songs name the slot a
@@ -186,15 +206,17 @@ def tone_def(arrangement, key):
 
 def tone_times(arrangement):
     """Seconds each slot's tone key plays: Base until the first change, then the slot each change
-    picks (A-D), up to the song's length (or the last change, if the length is unknown)."""
+    picks (A-D, and E-Z as change_slot has them), up to the song's length (or the last change, if the length is
+    unknown)."""
     slots, changes = arrangement["slots"], arrangement["changes"]
     end = arrangement.get("length") or (changes[-1][0] if changes else 0)
     times, key, start = {}, slots[0], 0.0
     for t, slot in changes + [[end, None]]:
         if key:
             times[key] = times.get(key, 0) + max(min(t, end) - start, 0)
-        if slot is not None and 0 <= slot < 4:
-            key = slots[1 + slot] or key
+        picked = None if slot is None else change_slot(arrangement, slot)
+        if picked is not None:
+            key = slots[picked] or key
         start = t
     return times
 

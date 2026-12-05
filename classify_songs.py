@@ -34,7 +34,7 @@ from presets import Presets
 
 CLASSIFIED = paths.AI_CLASSIFIED
 DEFAULT_STYLES = [{"name": "Soft"}, {"name": "Classic rock", "from": 0.3}, {"name": "Metal", "from": 0.75}]
-SLOTS = ["Base", "A", "B", "C", "D"]
+SLOTS = rig.SLOTS  # Base, A..Z
 
 SYSTEM = """You classify songs for a guitar practice tool that switches the player's amp presets \
 while they play Rocksmith. For each song you get its artist, title and what the tool's rules \

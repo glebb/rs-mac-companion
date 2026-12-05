@@ -29,7 +29,7 @@ import Foundation
 /// "Pedal_GermaniumDrive", "knobs": {"Gain": 45, "Tone": 50}}, "Amp": ..., "Cabinet": {"gear": "Cab_..."}, ...}.
 struct SongTones {
     static let defaultFirstProgram = 8
-    static let maxTones = 5         // Base and A-D
+    static let maxTones = 5         // Base and A-D; of an extended chart's more (E-Z), the first five played
 
     struct Tone {
         let key: String
@@ -71,7 +71,7 @@ struct SongTones {
                      firstProgram: Int = defaultFirstProgram,
                      category: (_ slot: String, _ key: String) -> Category, style: (Double?) -> String) -> SongTones? {
         guard let a = arrangements.first(where: { $0.name.lowercased() == name.lowercased() }) else { return nil }
-        let slots = ["Base", "A", "B", "C", "D"]
+        let slots = Rig.slotNames
         let tones = Rig.toneOrder(a).prefix(maxTones).map { entry -> Tone in
             let slot = a.slots.firstIndex { $0.lowercased() == entry.key.lowercased() }.map { slots[$0] } ?? "Base"
             let c = category(slot, entry.key)

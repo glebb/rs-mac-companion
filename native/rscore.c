@@ -18,7 +18,8 @@
 
 #include "rscore.h"
 
-const char *const SLOT_NAMES[5] = {"Base", "A", "B", "C", "D"};
+const char *const SLOT_NAMES[NSLOTS] = {"Base", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
+                                        "N",    "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"};
 
 // ================================================================ data folder, time and logging
 
@@ -111,7 +112,6 @@ song *load_song(rs_psarc *p, const char *key) {
     char prefix[2][300];
     snprintf(prefix[0], sizeof prefix[0], "songs/bin/macos/%s_", key);
     snprintf(prefix[1], sizeof prefix[1], "songs/bin/generic/%s_", key);
-    static const char *slot_keys[5] = {"Tone_Base", "Tone_A", "Tone_B", "Tone_C", "Tone_D"};
     for (uint32_t i = 0; i < p->n && s->narr < MAX_ARRS; i++) {
         const char *path = p->e[i].path;
         if ((strncmp(path, prefix[0], strlen(prefix[0])) && strncmp(path, prefix[1], strlen(prefix[1]))) ||
@@ -133,7 +133,11 @@ song *load_song(rs_psarc *p, const char *key) {
                 double v;
                 a->bonus = rs_json_num(json, "bonusArr", &v) && v > 0;
                 a->represent = rs_json_num(json, "represent", &v) ? v > 0 : !a->bonus;
-                for (int k = 0; k < 5; k++) rs_json_str(json, slot_keys[k], a->slots[k], sizeof a->slots[k]);
+                for (int k = 0; k < NSLOTS; k++) {
+                    char field[16];
+                    snprintf(field, sizeof field, "Tone_%s", SLOT_NAMES[k]);
+                    rs_json_str(json, field, a->slots[k], sizeof a->slots[k]);
+                }
                 a->ntones = rs_json_tones(json, a->tones, MAX_TONES);
                 free(json);
             }
@@ -152,11 +156,20 @@ song *load_song(rs_psarc *p, const char *key) {
 
 // ================================================================ tones of an arrangement
 
+int slot_of_change(const arrangement *a, int id) {
+    if (id >= 0 && id < STOCK_SLOTS - 1) return id + 1;
+    if (id < 0 || id >= NSLOTS - 1 || !a->slots[id + 1][0]) return -1;
+    for (int i = 0; i < a->ntones; i++)
+        if (!strcasecmp(a->tones[i].key, a->slots[id + 1])) return id + 1;
+    return -1;
+}
+
 int slot_at(const arrangement *a, double t) {
     int slot = 0;
     for (int i = 0; i < a->nch; i++) {
         if (a->ch[i].time > t) break;
-        if (a->ch[i].id >= 0 && a->ch[i].id < 4) slot = a->ch[i].id + 1;
+        int s = slot_of_change(a, a->ch[i].id);
+        if (s >= 0) slot = s;
     }
     return slot;
 }
@@ -307,21 +320,30 @@ static void add_descriptors(char *ev, size_t size, const arrangement *a, int slo
 }
 
 // "tones": [{"slot": "Base", "tone": ..., "descriptors": [...], "amp": ..., "gain": ...}, ...] for
-// the slots in use
-static void add_tones(char *ev, size_t size, const arrangement *a) {
+// the slots in use. Only whole entries go in, with `reserve` bytes of ev left for what follows (an RS Extended
+// Range chart may have up to 27 tones), so the JSON stays valid; with log, the ones that don't fit are logged.
+static void add_tones(char *ev, size_t size, const arrangement *a, size_t reserve, int log) {
     strlcat(ev, "\"tones\": [", size);
-    int n = 0;
-    for (int slot = 0; slot < 5; slot++) {
+    int n = 0, left = 0;
+    for (int slot = 0; slot < NSLOTS; slot++) {
         if (!a->slots[slot][0]) continue;
-        strlcat(ev, n++ ? ", {\"slot\": " : "{\"slot\": ", size);
-        json_str(ev, size, SLOT_NAMES[slot]);
-        strlcat(ev, ", \"tone\": ", size);
-        json_str(ev, size, a->slots[slot]);
-        strlcat(ev, ", ", size);
-        add_descriptors(ev, size, a, slot);
-        strlcat(ev, "}", size);
+        char e[2048] = "{\"slot\": ";
+        json_str(e, sizeof e, SLOT_NAMES[slot]);
+        strlcat(e, ", \"tone\": ", sizeof e);
+        json_str(e, sizeof e, a->slots[slot]);
+        strlcat(e, ", ", sizeof e);
+        add_descriptors(e, sizeof e, a, slot);
+        strlcat(e, "}", sizeof e);
+        // Cut short, or no room for it, ", ", "]" and the reserve.
+        if (strlen(e) >= sizeof e - 16 || strlen(ev) + strlen(e) + 4 + reserve >= size) {
+            left++;
+            continue;
+        }
+        if (n++) strlcat(ev, ", ", size);
+        strlcat(ev, e, size);
     }
     strlcat(ev, "]", size);
+    if (left && log) logline("warning: %d of %d tones of %s fit in the event", n, n + left, a->name);
 }
 
 static void add_parts(char *ev, size_t size, const char *parts);
@@ -352,7 +374,7 @@ void emit_song(const arrangement *a, const char *parts) {
     char ev[EVENT_MAX] = "{\"event\": \"song\", ";
     add_song(ev, sizeof ev, a);
     strlcat(ev, ", ", sizeof ev);
-    add_tones(ev, sizeof ev, a);
+    add_tones(ev, sizeof ev, a, strlen(parts) + 1100, 1);  // add_parts keeps 1024 bytes free after the parts
     add_parts(ev, sizeof ev, parts);
     strlcat(ev, "}", sizeof ev);
     send_event(ev, 1);
@@ -372,7 +394,7 @@ void emit_state(const arrangement *a, const char *parts, int locked, double time
         strlcat(ev, ", ", sizeof ev);
         add_song(ev, sizeof ev, a);
         strlcat(ev, ", ", sizeof ev);
-        add_tones(ev, sizeof ev, a);
+        add_tones(ev, sizeof ev, a, strlen(parts) + 1100, 0);  // logged by the song event
         add_parts(ev, sizeof ev, parts);
         if (g_last_slot >= 0) {
             strlcat(ev, ", \"slot\": ", sizeof ev);
@@ -402,7 +424,7 @@ void build_parts(const song *s, char *out, size_t size) {
         json_str(e, sizeof e, p->name);
         strlcat(e, ", \"slots\": {", sizeof e);
         int k = 0;
-        for (int slot = 0; slot < 5; slot++) {
+        for (int slot = 0; slot < NSLOTS; slot++) {
             if (!p->slots[slot][0]) continue;
             if (k++) strlcat(e, ", ", sizeof e);
             json_str(e, sizeof e, SLOT_NAMES[slot]);

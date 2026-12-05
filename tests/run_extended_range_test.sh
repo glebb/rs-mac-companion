@@ -8,6 +8,9 @@
 #     `rstool tones` on both forms (tones, changes, tuning, strings, tuningPositional, lowString, tuningName for
 #     every arrangement), the app's reading of the Mac ones, and index_songs.py + make_catalog.py on the Mac ones
 #     in a temporary game and data folder. Skipped without the fixtures.
+#   - extended tones (an RS Extended Range chart's Tone_E..Tone_Z, which rearmed-mods plays): rig.py's and
+#     rstone.py's rule and Rig.swift's on a made-up chart, and on rearmed-mods' GameTestTones fixture (rstool's
+#     slots, the changes' slots, songs.csv's columns).
 # Needs ./build.sh first. Your own data is not touched.
 set -e
 cd "$(dirname "$0")/.."
@@ -59,6 +62,25 @@ check(rig.arrangement_tuning_name(old) == "Drop D", "older index named from its 
 check(rig.low_string(old) == -2.5, "older index's low string")
 check(rig.low_string({"path": "Vocals", "tuning": None, "lowString": None}) == 0, "unknown low string")
 check(rig.arrangement_tuning_name({"path": "Vocals", "tuning": None, "tuningName": None}) is None, "unknown name")
+# Extended tones (Tone_E..Tone_Z, change ids 4-25), as rearmed-mods plays them: an id past D counts when the
+# arrangement names that tone and has its definition. A made-up chart: E and F played; G not named, H named without a
+# definition and an id past Z change nothing.
+import rstone
+ext = {"slots": ["clean", "dist", "", "", "", "lead", "solo", "", "ghost"], "length": 10,
+       "tones": [{"key": k, "descriptors": []} for k in ("clean", "dist", "LEAD", "solo")],
+       "changes": [[1, 0], [2, 4], [3, 6], [4, 5], [5, 7], [6, 30], [7, 0]]}
+check([rig.change_slot(ext, i) for i in (0, 3, 4, 5, 6, 7, 25, 26, -1)] == [1, 4, 5, 6, None, None, None, None, None],
+      "change_slot on the extended chart")
+check(rig.SLOTS[5] == "E" and rig.SLOTS[-1] == "Z" and len(rig.SLOTS) == 27, "SLOTS Base, A..Z")
+expected = {0.5: 0, 1.5: 1, 2.5: 5, 3.5: 5, 4.5: 6, 5.5: 6, 6.5: 6, 7.5: 1}
+got = {t: rstone.slot_at(ext, t) for t in expected}
+check(got == expected, f"rstone.slot_at on the extended chart: {got}")
+check(rig.tone_times(ext) == {"clean": 1, "dist": 4, "lead": 2, "solo": 3}, f"tone_times: {rig.tone_times(ext)}")
+check(rig.main_tone(ext)["key"] == "dist", "main tone")
+stock = {"slots": ["clean", "dist", "", "", ""], "length": 4, "tones": [{"key": "clean"}, {"key": "dist"}],
+         "changes": [[1, 0], [2, 4], [3, 25]]}
+check(rig.change_slot(stock, 4) is None and rstone.slot_at(stock, 3.5) == 1, "a stock chart: ids past D change nothing")
+check(rstone.banner_slot(ext, "solo") == 6, "a banner naming an extended tone")
 print("  all checks passed" if not failures else f"  {failures} failed")
 sys.exit(1 if failures else 0)
 PY
@@ -103,6 +125,10 @@ expected = {
     "territorialspissings_bass": (SIX, 4, None, 0, "E standard", ["Territorial Pissings_bass"], []),
     "gametestalternates_bass": (SIX, 4, None, 0, "E standard", ["Territorial Pissings_bass"], []),
 }
+# rearmed-mods' made-up extended-tones chart: Tone_E and Tone_F, changes to E, F, A, B, E, C, F, D
+TT = ["GameTestTone" + c for c in "ABCDEF"]
+expected["gametesttones_lead"] = (CDB, 6, None, -5, "Drop B", TT,
+                                  [[5, 4], [8, 5], [11, 0], [14, 1], [17, 4], [20, 2], [23, 5], [26, 3]])
 for part in ("lead", "lead2", "lead3", "rhythm", "rhythm2", "rhythm3"):
     expected["gametestalternates_" + part] = (CDB, 6, None, -5, "Drop B", ["Dis", "Filter"], ALT)
 for form in ("mac", "pc"):
@@ -125,6 +151,14 @@ for form in ("mac", "pc"):
         check(len(a["changes"]) == len(changes)
               and all(abs(x[0] - y[0]) < 1e-4 and x[1] == y[1] for x, y in zip(a["changes"], changes)),
               f"{what}: changes {a['changes']}")
+        if name == "gametesttones_lead":
+            check(a["slots"] == ["GameTestToneA"] + TT, f"{what}: slots Base..F {a['slots']}")
+            sys.path.insert(0, ".")
+            import rig
+            picked = [rig.SLOTS[rig.change_slot(a, i)] for _, i in a["changes"]]
+            check(picked == list("EFABECFD"), f"{what}: the changes' slots {picked}")
+        elif a["slots"] and len(a["slots"]) != 5:
+            check(False, f"{what}: {len(a['slots'])} slots")
         if form == "mac":
             print(f"  {name}: {a['tuningName']}, {a['strings']} strings, lowString {a['lowString']:g}, "
                   f"tuning {a['tuning']}" + (f", positional {a['tuningPositional']}" if "tuningPositional" in a else "")
@@ -151,7 +185,7 @@ index = [json.loads(l) for l in open(f"{d}/tones_index.jsonl")]
 if not all(a["source"].endswith("_m.psarc") for a in index) or len(index) != count:
     failures += 1
     print(f"FAIL: index has {len(index)} arrangements: {sorted({a['source'] for a in index})}")
-if json.load(open(f"{d}/index_cache.json"))["_format"] != 5:
+if json.load(open(f"{d}/index_cache.json"))["_format"] != 6:
     failures += 1
     print("FAIL: index format")
 rows = {r["arrangement"]: r["tuning"] for r in csv.DictReader(open(f"{d}/songs.csv"))}
@@ -160,11 +194,17 @@ for name, tuning in {"dellnickelbackburnittotheground7stringv23_lead": "B standa
                      "dellnickelbackburnittotheground7stringv23_bass": "B standard (5-string)",
                      "dellfearfactorysoulhacker8stringt2_lead": "F# standard (8-string)",
                      "delljinjerwallflower5stringbassv22_bass": "Drop A (5-string)",
-                     "territorialspissings_bass": "E standard"}.items():
+                     "territorialspissings_bass": "E standard",
+                     "gametesttones_lead": "Drop B"}.items():
     if rows.get(name) != tuning:
         failures += 1
         print(f"FAIL: songs.csv {name}: {rows.get(name)!r}, expected {tuning!r}")
-print("  songs.csv tunings as rstool names them" if not failures else f"  {failures} failed")
+row = next((r for r in csv.DictReader(open(f"{d}/songs.csv")) if r["arrangement"] == "gametesttones_lead"), {})
+if (row.get("tone_E"), row.get("tone_F"), "tone_G" in row) != ("GameTestToneE", "GameTestToneF", False):
+    failures += 1
+    print(f"FAIL: songs.csv extended tones: {row.get('tone_E')!r}, {row.get('tone_F')!r}, tone_G {'tone_G' in row}")
+print("  songs.csv tunings as rstool names them, and the extended tones' columns" if not failures
+      else f"  {failures} failed")
 sys.exit(1 if failures else 0)
 PY
 echo "all passed"

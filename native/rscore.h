@@ -12,9 +12,13 @@
 
 // ================================================================ songs (from files)
 
-#define MAX_TONES 16
+#define MAX_TONES 32
 #define MAX_CHANGES 512
 #define MAX_ARRS 16
+// Tone slots: Base, then A..Z. The game's own are Base and A..D (change ids 0..3); an RS Extended Range chart may
+// name Tone_E..Tone_Z too (ids 4..25), which rearmed-mods' Seven-String plays (see slot_of_change).
+#define NSLOTS 27
+#define STOCK_SLOTS 5
 
 typedef struct {
     char name[128];                 // e.g. "skid18an_lead"
@@ -23,7 +27,7 @@ typedef struct {
     char song[256], artist[256];
     char type[16];                  // manifest ArrangementName: "Lead", "Rhythm", "Bass", "Combo", "Vocals"
     unsigned char bonus, represent; // manifest bonusArr and represent (missing: represent = !bonus)
-    char slots[5][128];             // tone keys for Base, A..D ("" if unused)
+    char slots[NSLOTS][128];        // tone keys for Base, A..Z ("" if unused)
     rs_tone_def tones[MAX_TONES];
     int ntones;
     rs_tone_change ch[MAX_CHANGES];
@@ -36,7 +40,7 @@ typedef struct {
     int narr;
 } song;
 
-extern const char *const SLOT_NAMES[5];   // "Base", "A".."D"
+extern const char *const SLOT_NAMES[NSLOTS];   // "Base", "A".."Z"
 
 // The data folder (DATA_DIR): ~/Library/Application Support/rs-mac-companion, or
 // $RS_COMPANION_DATA. 0 without a home folder.
@@ -54,7 +58,11 @@ song *load_song(rs_psarc *p, const char *key);  // every arrangement of song key
 
 // ================================================================ tones of an arrangement
 
-int slot_at(const arrangement *a, double t);      // the slot playing at t (s): 0 = Base, 1..4 = A..D
+// The slot a tone change's id selects (1..4 for ids 0..3, A..D; 5..26 for ids 4..25, E..Z, when the manifest names
+// that tone and it has a definition among the arrangement's tones, as rearmed-mods plays them), or -1: the change
+// changes nothing (an id past D that the arrangement doesn't name, as in the stock game).
+int slot_of_change(const arrangement *a, int id);
+int slot_at(const arrangement *a, double t);      // the slot playing at t (s): 0 = Base, 1..26 = A..Z
 const char *tone_key(const arrangement *a, int slot);
 const rs_tone_def *tone_def(const arrangement *a, int slot);
 

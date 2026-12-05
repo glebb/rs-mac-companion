@@ -12,7 +12,7 @@ import paths
 import rig
 from presets import Presets
 
-SLOTS = ["Base", "A", "B", "C", "D"]
+SLOTS = rig.SLOTS  # Base, A..Z
 
 paths.ensure_data_dir()
 presets = Presets()
@@ -43,12 +43,15 @@ heaviness = {k: rig.song_heaviness(v) for k, v in songs.items()}
 tones, uses = {}, collections.defaultdict(set)
 with open(paths.SONGS_CSV, "w", newline="") as f:
     w = csv.writer(f)
+    # Base..D, and on to the last of E..Z an RS Extended Range chart names
+    slots = SLOTS[:max([rig.STOCK_SLOTS] + [len(a["slots"]) for a in arrangements])]
     w.writerow(["artist", "song", "song_key", "arrangement", "path", "tuning", "tempo", "song_heaviness",
-                "tone_changes"] + [f"tone_{s}" for s in SLOTS] + [f"preset_{s}" for s in SLOTS] +
-               [f"drive_{s}" for s in SLOTS] + ["source"])
+                "tone_changes"] + [f"tone_{s}" for s in slots] + [f"preset_{s}" for s in slots] +
+               [f"drive_{s}" for s in slots] + ["source"])
     for a in arrangements:
+        row_slots = (a["slots"] + [""] * len(slots))[:len(slots)]
         row_presets, row_drives = [], []
-        for i, key in enumerate(a["slots"]):
+        for i, key in enumerate(row_slots):
             if not key:
                 row_presets.append("")
                 row_drives.append("")
@@ -63,7 +66,7 @@ with open(paths.SONGS_CSV, "w", newline="") as f:
         tuning = rig.arrangement_tuning_name(a)
         w.writerow([a["artist"], a["song"], a["songKey"], a["arrangement"], a["path"], tuning or "",
                     num(a.get("tempo")), num(heaviness[a["artist"].lower(), a["songKey"].lower()]), len(a["changes"])] +
-                   a["slots"] + row_presets + row_drives + [os.path.basename(a["source"])])
+                   row_slots + row_presets + row_drives + [os.path.basename(a["source"])])
 
 with open(paths.TONE_CATALOG_CSV, "w", newline="") as f:
     w = csv.writer(f)

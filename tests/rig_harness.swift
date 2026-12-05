@@ -73,6 +73,30 @@ import Foundation
         expect("9 guitar strings", [0, 0, 0, 0, 0, 0, 0, 0, 0], extended: true, name: nil)
         expect("7 bass strings", [0, 0, 0, 0, 0, 0, 0], bass: true, extended: true, name: nil)
 
+        // Extended tones (Tone_E..Tone_Z, change ids 4-25), as rearmed-mods plays them: an id past D counts when the
+        // arrangement names that tone and has its definition. The made-up chart of the rig.py checks.
+        let ext = Rig.Arrangement(name: "ext_lead", path: "Lead", slots: ["clean", "dist", "", "", "", "lead", "solo", "", "ghost"],
+                                  tones: ["clean", "dist", "LEAD", "solo"].map { Rig.Tone(key: $0, gear: [:]) },
+                                  changes: [(1, 0), (2, 4), (3, 6), (4, 5), (5, 7), (6, 30), (7, 0)], length: 10,
+                                  lowString: 0, tempo: nil)
+        let picked = [0, 3, 4, 5, 6, 7, 25, 26, -1].map { Rig.slot(ofChange: $0, in: ext) }
+        check(picked == [1, 4, 5, 6, nil, nil, nil, nil, nil], "slot(ofChange:) on the extended chart: \(picked)")
+        check(Rig.slotNames.count == 27 && Rig.slotNames[5] == "E" && Rig.slotNames[26] == "Z", "slotNames Base, A..Z")
+        let order = Rig.toneOrder(ext).map { "\($0.key) \(Int($0.seconds))" }
+        check(order == ["clean 1", "dist 4", "lead 2", "solo 3"], "toneOrder on the extended chart: \(order)")
+        let stock = Rig.Arrangement(name: "stock_lead", path: "Lead", slots: ["clean", "dist", "", "", ""],
+                                    tones: ["clean", "dist"].map { Rig.Tone(key: $0, gear: [:]) },
+                                    changes: [(1, 0), (2, 4)], length: 3, lowString: 0, tempo: nil)
+        check(Rig.slot(ofChange: 4, in: stock) == nil && Rig.toneOrder(stock).map(\.key) == ["clean", "dist"],
+              "a stock chart: ids past D change nothing")
+        var named = attributes([0, 0, 0, 0, 0, 0], extended: false)
+        for (field, key) in [("Tone_Base", "clean"), ("Tone_A", "dist"), ("Tone_E", "lead"), ("Tone_H", "ghost")] {
+            named[field] = key
+        }
+        let slots = Rig.manifestSlots(named)
+        check(slots == ["clean", "dist", "", "", "", "lead", "", "", "ghost"], "manifestSlots up to H: \(slots)")
+        check(Rig.manifestSlots(["Tone_Base": "clean"]) == ["clean", "", "", "", ""], "manifestSlots of a stock chart")
+
         // The fixture packages (Mac), as the app reads them: name, lowString, tones and changes.
         if CommandLine.arguments.count > 1 {
             let dir = CommandLine.arguments[1]
@@ -93,6 +117,7 @@ import Foundation
                  "E standard", 0, 1, 0),
                 ("GameTestAlternates_m.psarc", "gametestalternates", "gametestalternates_lead2", "Drop B", -5, 2, 2),
                 ("GameTestAlternates_m.psarc", "gametestalternates", "gametestalternates_bass", "E standard", 0, 1, 0),
+                ("GameTestTones_m.psarc", "gametesttones", "gametesttones_lead", "Drop B", -5, 6, 8),
             ]
             for c in cases {
                 guard let arrs = Rig.read(archive: "\(dir)/\(c.file)", prefix: c.prefix) else {
@@ -105,6 +130,16 @@ import Foundation
                 check(a.changes.count == c.changes, "\(c.name): \(a.changes.count) changes, expected \(c.changes)")
                 print("app: \(c.name): \(Rig.tuningName(a) ?? "nil"), lowString \(a.lowString), "
                       + "\(a.tones.count) tones, \(a.changes.count) changes")
+            }
+            // rearmed-mods' made-up extended-tones chart: slots Base..F, and its changes to E and F followed.
+            if let a = Rig.read(archive: "\(dir)/GameTestTones_m.psarc", prefix: "gametesttones")?.first {
+                check(a.slots.count == 7 && a.slots[5] == "GameTestToneE" && a.slots[6] == "GameTestToneF",
+                      "GameTestTones: slots \(a.slots)")
+                let picked = a.changes.compactMap { Rig.slot(ofChange: $0.id, in: a).map { Rig.slotNames[$0] } }
+                check(picked == ["E", "F", "A", "B", "E", "C", "F", "D"], "GameTestTones: the changes' slots \(picked)")
+                check(Set(Rig.toneOrder(a).map(\.key)).count == 6, "GameTestTones: all six tones played")
+            } else {
+                check(false, "GameTestTones_m.psarc not read")
             }
             // The song's heaviness counts the 7-string's low B as a low string (Rhythm, Drop B, comes first anyway).
             if let arrs = Rig.read(archive: "\(dir)/Nickelback_Burn-It-To-The-Ground_Dell_v2_3_rsxr_m.psarc",

@@ -149,7 +149,10 @@ other song: their tones, tone changes and tuning. Their tuning is named with the
 string counts from E (E1 on bass) for the song's heaviness and for `low_string` in
 [song tone messages](#song-tone-messages): a 7-string's low B is −5, as on a guitar in B standard.
 The stream overlays get the same names in RockSniffer's capitals ("B Standard (7-string)"), with
-the six (bass: four) strings a stock guitar has.
+the six (bass: four) strings a stock guitar has. A chart with more than the game's five tones
+(`Tone_E` to `Tone_Z`, which rearmed-mods' Seven-String plays) has its changes to them followed too:
+those tones are slots `E` to `Z` in events and in `presets.json`
+([details](docs/song-files.md#extended-tones)).
 
 ### RockNRoller
 

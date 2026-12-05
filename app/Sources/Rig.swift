@@ -21,9 +21,9 @@ enum Rig {
     struct Arrangement {
         let name: String                // e.g. "selftrap_rhythm"
         let path: String                // Lead, Rhythm, Combo, Bass
-        let slots: [String]             // tone keys of Base, A-D ("" if unused)
+        let slots: [String]             // tone keys of Base, A-Z (Rig.slotNames; "" if unused)
         let tones: [Tone]
-        let changes: [(time: Double, id: Int)]  // id 0-3 = slots A-D
+        let changes: [(time: Double, id: Int)]  // id 0-3 = slots A-D, 4-25 = E-Z (Rig.slot(ofChange:in:))
         let length: Double?
         let lowString: Double           // the lowest string in semitones from E2 (bass E1), with the cent offset
         let tempo: Double?
@@ -311,6 +311,23 @@ enum Rig {
             ?? (a.tones.count == 1 ? a.tones[0] : nil)
     }
 
+    /// Tone slots, as Arrangement.slots holds their keys: Base, then A-Z. The game's own are Base and A-D (tone
+    /// change ids 0-3); an RS Extended Range chart may name Tone_E..Tone_Z too (ids 4-25), which rearmed-mods plays.
+    static let slotNames = ["Base"] + (UInt8(ascii: "A")...UInt8(ascii: "Z")).map { String(UnicodeScalar($0)) }
+    static let stockSlots = 5
+
+    /// The slot (index into slotNames) a tone change's id selects: 1-4 for ids 0-3 (A-D); 5-26 for ids 4-25 (E-Z)
+    /// when the arrangement names that tone and has its definition, as rearmed-mods plays them; else nil, a change
+    /// that changes nothing (an id past D the arrangement doesn't name, as in the stock game). As rig.change_slot and
+    /// slot_of_change in native/rscore.c.
+    static func slot(ofChange id: Int, in a: Arrangement) -> Int? {
+        if (0..<stockSlots - 1).contains(id) { return id + 1 }
+        guard (stockSlots - 1..<slotNames.count - 1).contains(id), a.slots.indices.contains(id + 1),
+              !a.slots[id + 1].isEmpty else { return nil }
+        let key = a.slots[id + 1].lowercased()
+        return a.tones.contains { $0.key.lowercased() == key } ? id + 1 : nil
+    }
+
     /// The slots' tone keys in the order the song first plays them (Base first), each once
     /// (case-insensitively), with the seconds each plays.
     static func toneOrder(_ a: Arrangement) -> [(key: String, seconds: Double)] {
@@ -327,8 +344,8 @@ enum Rig {
         var key = a.slots.first ?? "", start = 0.0
         for (time, id) in a.changes {
             add(key, max(min(time, end) - start, 0))
-            if (0..<4).contains(id), a.slots.indices.contains(id + 1), !a.slots[id + 1].isEmpty {
-                key = a.slots[id + 1]
+            if let picked = slot(ofChange: id, in: a), a.slots.indices.contains(picked), !a.slots[picked].isEmpty {
+                key = a.slots[picked]
             }
             start = time
         }
@@ -393,12 +410,20 @@ enum Rig {
             let tuning = Self.tuning(a, bass: kind == "Bass")
             out.append(Arrangement(
                 name: name, path: kind,
-                slots: ["Tone_Base", "Tone_A", "Tone_B", "Tone_C", "Tone_D"].map { a[$0] as? String ?? "" },
+                slots: Self.manifestSlots(a),
                 tones: ((a["Tones"] as? [[String: Any]]) ?? []).map(tone),
                 changes: changes, length: (a["SongLength"] as? NSNumber)?.doubleValue, lowString: tuning?.lowString ?? 0,
                 tempo: (a["SongAverageTempo"] as? NSNumber)?.doubleValue, tuning: tuning))
         }
         return out
+    }
+
+    /// A manifest's tone keys of Base and A-D ("" if unused), then on to the last of Tone_E..Tone_Z it names (an RS
+    /// Extended Range chart), as rstool's index lines have them.
+    static func manifestSlots(_ attributes: [String: Any]) -> [String] {
+        let keys = slotNames.map { attributes["Tone_\($0)"] as? String ?? "" }
+        let count = max(stockSlots, (keys.lastIndex { !$0.isEmpty } ?? 0) + 1)
+        return Array(keys.prefix(count))
     }
 
     /// A manifest's tone: its key and GearList, knobs named without the gear key's prefix.

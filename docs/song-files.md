@@ -55,7 +55,7 @@ Paths that matter, per arrangement `<key>_<part>` (e.g. `skid18an_lead`):
 | `SongName`, `ArtistName` | `18 And Life`, `Skid Row` |
 | `SongKey` | `Skid18an` (case varies; file names use lower case) |
 | `ArrangementName` | `Lead`, `Rhythm`, `Bass`, `Combo`, `Vocals` |
-| `Tone_Base`, `Tone_A` … `Tone_D` | tone keys per slot, e.g. `skid18an_clean` (empty if unused) |
+| `Tone_Base`, `Tone_A` … `Tone_D` | tone keys per slot, e.g. `skid18an_clean` (empty if unused); an RS Extended Range chart may also have `Tone_E` … `Tone_Z` ([below](#extended-tones)) |
 | `Tuning` | semitones per string, low to high: `{"string0": -2, "string1": 0, …}` (Drop D); bass: the first 4 count. RS Extended Range charts: [below](#rs-extended-range-charts) |
 | `CentOffset` | cents from A440, e.g. `-50.0` for songs a quarter tone down |
 | `SongAverageTempo` | average BPM, e.g. `95.0` |
@@ -110,8 +110,10 @@ timeline is the 13th; everything before it has fixed-size records except one:
 | 13 | events | 260 |
 | 14 | **tones** | 8: `f32 time` (s) + `i32 tone id` |
 
-Tone id 0..3 = slots A..D. Before the first change the **Base** tone is active. A change into a
-slot whose tone key equals the current one is no audible change.
+Tone id 0..3 = slots A..D; a larger id changes nothing in the stock game (a few songs have one),
+except ids 4..25 of an RS Extended Range chart ([extended tones](#extended-tones)). Before the first
+change the **Base** tone is active. A change into a slot whose tone key equals the current one is no
+audible change.
 
 `rs_sng_tones()` decrypts, inflates and walks to the tones; for a typical arrangement it takes
 1–2 ms. Sizes read from files are capped (64 MB), so a corrupt file fails fast instead of
@@ -147,6 +149,23 @@ and `Rig.swift`:
   standard (5-string)"); the lowest r − 2 and the rest r: "Drop *note* (N-string)" ("Drop A
   (5-string)"); else "custom (N-string)". Stock names are unchanged ("E standard", "Drop D",
   "custom"; cents don't count).
+
+### Extended tones
+
+An RS Extended Range chart may name more tones than the game's five: `Tone_E` … `Tone_Z` in its
+manifest, each with its definition in `Tones`, and change to them with tone ids 4..25 (E..Z). The
+stock game ignores those changes; rearmed-mods' Seven-String (with RS Re-ARMed 1.22.0 or later) plays
+them, as RS Extended Range 1.0.0-beta.7 does. The companion follows them by the same rule, in
+`rscore.c` (`slot_of_change`), `rig.py` (`change_slot`, also for `rstone.py`) and `Rig.swift`
+(`slot(ofChange:in:)`): an id from 4 up selects its slot when the manifest names that tone and has its
+definition (its key among the `Tones`, case ignored); otherwise, as before, the change changes
+nothing. So a stock song is followed exactly as before. The slots are named `Base`, `A` … `Z` in
+events and in `presets.json`, and `rstool tones` lists the index's `slots` on to the last tone the
+chart names (5 for any other chart). rearmed-mods' made-up `GameTestTones` package (six tones, changes
+to E, F, A, B, E, C, F, D) is among the test fixtures.
+
+Without rearmed-mods (or with an older RS Re-ARMed) the game stays on its tone at such a change while
+the companion moves to the extended tone.
 
 ## Known bad files
 

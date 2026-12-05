@@ -283,13 +283,22 @@ static void log_and_keep_song(song *s, const char *key, const char *path, double
             s->narr, (now_s() - t) * 1000);
     for (int i = 0; i < s->narr; i++) {
         const arrangement *a = &s->arr[i];
-        char changes[1024] = "";
+        char changes[1024] = "", extra[1024] = "";
         size_t at = 0;
-        for (int c = 0; c < a->nch && at < sizeof changes - 32; c++)
-            at += (size_t)snprintf(changes + at, sizeof changes - at, "%s%.3f->%c", c ? " " : "", a->ch[c].time,
-                                   a->ch[c].id >= 0 && a->ch[c].id < 4 ? 'A' + a->ch[c].id : '?');
-        logline("  %s: Base=%s A=%s B=%s C=%s D=%s; changes: %s", a->name, a->slots[0], a->slots[1], a->slots[2],
-                a->slots[3], a->slots[4], a->nch ? changes : "none");
+        for (int c = 0; c < a->nch && at < sizeof changes - 32; c++) {
+            int slot = slot_of_change(a, a->ch[c].id);
+            at += (size_t)snprintf(changes + at, sizeof changes - at, "%s%.3f->%s", c ? " " : "", a->ch[c].time,
+                                   slot >= 0 ? SLOT_NAMES[slot] : "?");
+        }
+        for (int k = STOCK_SLOTS; k < NSLOTS; k++)  // an RS Extended Range chart's Tone_E..Tone_Z
+            if (a->slots[k][0]) {
+                strlcat(extra, " ", sizeof extra);
+                strlcat(extra, SLOT_NAMES[k], sizeof extra);
+                strlcat(extra, "=", sizeof extra);
+                strlcat(extra, a->slots[k], sizeof extra);
+            }
+        logline("  %s: Base=%s A=%s B=%s C=%s D=%s%s; changes: %s", a->name, a->slots[0], a->slots[1], a->slots[2],
+                a->slots[3], a->slots[4], extra, a->nch ? changes : "none");
     }
     pthread_mutex_lock(&g_state_lock);
     song *old = g_song;
@@ -859,7 +868,7 @@ static int banner_matches(const char *text, const arrangement *a, int slot) {
 }
 
 static int banner_slot(const arrangement *a, const char *text) {
-    for (int slot = 0; slot < 5; slot++)
+    for (int slot = 0; slot < NSLOTS; slot++)
         if (a->slots[slot][0] && banner_matches(text, a, slot)) return slot;
     return -1;
 }
@@ -1607,9 +1616,9 @@ static void *tracker(void *arg) {
                     double v;
                     if (!read_timer(pool[c], &v)) continue;
                     for (int j = 0; j < a->nch; j++) {
-                        // Slot ids beyond D (a few songs have 5) change nothing, as in slot_at().
-                        if (a->ch[j].id < 0 || a->ch[j].id >= 4 || !banner_matches(pending[i].text, a, a->ch[j].id + 1))
-                            continue;
+                        // A change that changes nothing (an id past D the arrangement doesn't name), as in slot_at().
+                        int slot = slot_of_change(a, a->ch[j].id);
+                        if (slot < 0 || !banner_matches(pending[i].text, a, slot)) continue;
                         // Candidate's value when the banner was found, minus the change time.
                         double lag = v - (t - pending[i].seen) - a->ch[j].time;
                         if (lag >= -0.5 && lag <= 5.0 && (lag < 0 ? -lag : lag) < (best_lag < 0 ? -best_lag : best_lag))

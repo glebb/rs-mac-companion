@@ -23,8 +23,9 @@ import time
 import paths
 
 BATCH = 50
-FORMAT = 5  # bump when rstool's output changes (2: tones have amp and gain; 3: rig, tuning, tempo; 4: length;
-            # 5: RS Extended Range tunings: strings, tuningPositional, lowString, tuningName)
+FORMAT = 6  # bump when rstool's output changes (2: tones have amp and gain; 3: rig, tuning, tempo; 4: length;
+            # 5: RS Extended Range tunings: strings, tuningPositional, lowString, tuningName;
+            # 6: slots go on past D to the last of Tone_E..Tone_Z a chart names)
 
 
 def archives(game_dir):

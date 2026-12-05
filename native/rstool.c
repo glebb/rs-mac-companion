@@ -36,7 +36,8 @@ static void toc(rs_psarc *p) {
 // null; bass: 4 and two more), strings (N, or null), tuningPositional (an RS Extended Range chart's N offsets, each
 // from that string's standard pitch, thickest first; only for one), lowString (the lowest string in semitones from
 // E2, bass E1, with the cent offset, or null), tuningName ("Drop D", "B standard (7-string)", ..., or null; see
-// rs_json_tuning), centOffset, tempo (average BPM, or null), length (seconds, or null), slots, tones [{key, name,
+// rs_json_tuning), centOffset, tempo (average BPM, or null), length (seconds, or null), slots (the tone keys of Base
+// and A..D, "" if unused, then on to the last of Tone_E..Tone_Z an RS Extended Range chart names), tones [{key, name,
 // descriptors, separator, amp, gain (amp gain knob 0-100 or null), gear, rig}], changes [[time, slot id]].
 static void tones(rs_psarc *p, const char *archive) {
     for (uint32_t i = 0; i < p->n; i++) {
@@ -51,14 +52,20 @@ static void tones(rs_psarc *p, const char *archive) {
             fprintf(stderr, "cannot read %s in %s\n", path, archive);
             continue;
         }
-        static const char *slot_keys[5] = {"Tone_Base", "Tone_A", "Tone_B", "Tone_C", "Tone_D"};
-        char song[512], artist[512], kind[128], song_key[256], pid[128], slots[5][256];
+        // Tone_Base, Tone_A..Tone_D, and an RS Extended Range chart's Tone_E..Tone_Z
+        char song[512], artist[512], kind[128], song_key[256], pid[128], slots[27][256];
+        int nslots = 5;
         rs_json_str(json, "SongName", song, sizeof song);
         rs_json_str(json, "ArtistName", artist, sizeof artist);
         rs_json_str(json, "ArrangementName", kind, sizeof kind);
         rs_json_str(json, "SongKey", song_key, sizeof song_key);
         rs_json_str(json, "PersistentID", pid, sizeof pid);
-        for (int s = 0; s < 5; s++) rs_json_str(json, slot_keys[s], slots[s], sizeof slots[s]);
+        for (int s = 0; s < 27; s++) {
+            char field[16];
+            if (s) snprintf(field, sizeof field, "Tone_%c", 'A' + s - 1);
+            else snprintf(field, sizeof field, "Tone_Base");
+            if (rs_json_str(json, field, slots[s], sizeof slots[s]) && slots[s][0] && s >= nslots) nslots = s + 1;
+        }
         double cents = 0, tempo = -1, length = -1;
         rs_tuning tuning;
         int tuned = rs_json_tuning(json, !strcmp(kind, "Bass"), &tuning);
@@ -122,8 +129,8 @@ static void tones(rs_psarc *p, const char *archive) {
         printf(", \"length\": ");
         if (length > 0) printf("%g", length);
         else printf("null");
-        printf(", \"slots\": [");
-        for (int s = 0; s < 5; s++) {
+        printf(", \"slots\": [");  // Base..D, and on to the last of E..Z the chart names
+        for (int s = 0; s < nslots; s++) {
             if (s) printf(", ");
             json_string(slots[s]);
         }

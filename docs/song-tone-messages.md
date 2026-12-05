@@ -76,7 +76,9 @@ For example (the effect values are illustrative):
 ### The tones
 
 `tones` lists up to five tones (an arrangement's Base and A–D), in the order the song first
-plays them, so the first one is needed first.
+plays them, so the first one is needed first. An RS Extended Range chart may have more (its
+`Tone_E` … `Tone_Z`, [extended tones](song-files.md#extended-tones)): the first five it plays are
+listed, and a later one plays its category's preset instead of a song tone program.
 
 | Field | | |
 |---|---|---|

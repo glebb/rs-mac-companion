@@ -474,7 +474,7 @@ final class Companion: ObservableObject {
     /// What the model is told about the current song (classify_songs.py songs_from_index): what
     /// the rules alone give its guitar parts' tones.
     private func aiSong(_ key: String) -> AIClassifier.Song {
-        let slotNames = ["Base", "A", "B", "C", "D"]
+        let slotNames = Rig.slotNames
         let guitar = rigArrangements.filter { ["Lead", "Rhythm", "Combo"].contains($0.path) }
         var categories: [String: Int] = [:], amps: [(String, Int)] = []
         for a in guitar {
